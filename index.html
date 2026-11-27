@@ -238,6 +238,7 @@ footer{color:#98a2b3;font-size:12px;text-align:center;padding:0 16px 30px}
 <details class="changes">
 <summary>Zadnje spremembe <span>▾</span></summary>
 <div class="changes-panel">
+  <div class="change-item"><strong>27. 11. 2026</strong><span>Prikaz četrtfinalistov in okvirnega termina četrtfinala (3. 3. 2027); ure tekem še niso določene.</span></div>
   <div class="change-item"><strong>25. 10. 2026</strong><span>Dodana podpora skupnim terminom, npr. »18.11./2.12.2026«; takšne tekme se zdaj pravilno prikažejo med naslednjimi tekmami.</span></div>
   <div class="change-item"><strong>25. 10. 2026</strong><span>Zavihek »Klubi v igri« zdaj prikazuje samo klube, ki imajo v zavihku Ekipe status »1/8 finala«.</span></div>
   <div class="change-item"><strong>21. 9. 2026</strong><span>Pot do finala zdaj preseže širino glavnega vsebinskega stolpca in uporablja skoraj celotno širino zaslona; ostala stran ostaja nespremenjena.</span></div>
@@ -279,7 +280,7 @@ footer{color:#98a2b3;font-size:12px;text-align:center;padding:0 16px 30px}
   <div class="teams-page-head">
     <div>
       <h2>Klubi v igri</h2>
-      <p>Klubi, ki so še v igri za Pokal Pivovarna Union 2026/27. Klikni ime kluba za njegovo dosedanjo pot.</p>
+      <p>Četrtfinalisti Pokala Pivovarna Union 2026/27. Klikni ime kluba za njegovo dosedanjo pot.</p>
     </div>
     <div class="round3-total" id="activeTeamsTotal">–</div>
   </div>
@@ -351,6 +352,12 @@ footer{color:#98a2b3;font-size:12px;text-align:center;padding:0 16px 30px}
 <footer>Termini se lahko spremenijo; pred obiskom preveri uradne objave posamezne MNZ.</footer>
 <script>
 let matches = [];
+let listDataLoaded = false;
+const QUARTER_DATE = "2027-03-03";
+function isQuarterRound(s){return ["1/4 finala","1/4 finale","1/4","četrtfinale","cetrtfinale"].includes(normRound(s));}
+function isUnknownTime(s){return !s || /^(neznana ura|ura še ni določena|tbd|[-–—])$/i.test(s.trim());}
+function isQuarterApprox(x){return isQuarterRound(x.krog) && x.datum===QUARTER_DATE && !x.rezultat && isUnknownTime(x.ura) && !["odpovedana","odpovedano"].includes(normRound(x.status));}
+
 let tournamentTeams = [];
 let teamLeague = new Map();
 let bracketRows = [];
@@ -403,7 +410,7 @@ function isRoundOf32(s){
 }
 function isKnockoutRound(s){
  const r=normRound(s);
- return isRoundOf32(r) || r.includes("1/8") || r.includes("osmina") || r.includes("četrt") || r.includes("cetrt") || r.includes("polfinal") || r==="finale" || r==="final";
+ return isRoundOf32(r) || r.includes("1/8") || r.includes("1/4") || r.includes("1/2") || r.includes("osmina") || r.includes("četrt") || r.includes("cetrt") || r.includes("polfinal") || r==="finale" || r==="final";
 }
 function leagueFor(team){ return teamLeague.get((team||"").trim()) || ""; }
 function clickableTeam(name, winnerClass="", showLeague=false){
@@ -429,16 +436,17 @@ function render(){
  if(currentView==="next") rows=rows.filter(x=>x.datum>=siteToday && !x.rezultat && !["odpovedana","odpovedano"].includes((x.status||"").toLowerCase())).slice(0,15);
  if(currentView==="results") rows=rows.filter(x=>!!x.rezultat);
  summary.textContent=currentView==="next"?`Naslednjih ${rows.length} tekem`:currentView==="results"?`Prikazanih ${rows.length} rezultatov`:`Prikazanih ${rows.length} od ${matches.length} tekem`;
- const todayCount=matches.filter(x=>x.datum===siteToday).length;
+ const todayCount=matches.filter(x=>x.datum===siteToday && !isQuarterApprox(x)).length;
  if(todayCount){todaybox.classList.add("show");todaybox.innerHTML=`<strong>Danes · ${todayCount} ${todayCount===1?"tekma":"tekem"}</strong><span>Tekme na današnji dan</span>`}else todaybox.classList.remove("show");
  if(!rows.length){list.innerHTML=`<div class="empty">${currentView==='results'?'Rezultatov še ni.':'Ni tekem, ki ustrezajo izbranim filtrom.'}</div>`;return}
- const groups={}; rows.forEach(x=>(groups[x.datum]??=[]).push(x));
- list.innerHTML=Object.entries(groups).map(([date,arr])=>{
+ const groups=new Map();
+ rows.forEach(x=>{const key=JSON.stringify([x.datum,displaySourceDate(x.datumRaw),isQuarterApprox(x)]); if(!groups.has(key))groups.set(key,[]); groups.get(key).push(x);});
+ list.innerHTML=[...groups].map(([key,arr])=>{
+   const [date,sourceDate,approx]=JSON.parse(key);
    const d=new Date(date+"T12:00:00");
-    const sourceDate=displaySourceDate(arr[0]?.datumRaw);
-    return `<section class="day"><div class="day-title"><h2>${sourceDate||prettyDate(date)}</h2><span>${sourceDate?"možna termina":days[d.getDay()]}</span></div>`+
+    return `<section class="day"><div class="day-title"><h2>${sourceDate||prettyDate(date)}</h2><span>${sourceDate?"možna termina":days[d.getDay()]}</span>${approx?'<span class="date-note">Okviren datum</span>':""}</div>`+
    arr.map(x=>{const ri=resultInfo(x.rezultat); return `<article class="card ${x.rezultat?"has-score":""} ${currentView==="all" && x.rezultat?"completed":""}">
-     <div class="time">${x.ura?esc(x.ura):'<span class="tbd">NEZNANA URA</span>'}</div>
+     <div class="time">${!isUnknownTime(x.ura)?esc(x.ura):'<span class="tbd">NEZNANA URA</span>'}</div>
      <div><div class="teams">${clickableTeam(x.domacin,ri.winner==="home"?"winner":"",isKnockoutRound(x.krog))} <span class="dash">–</span> ${clickableTeam(x.gost,ri.winner==="away"?"winner":"",isKnockoutRound(x.krog))}</div><div class="meta"><button class="mnzlink" data-mnzfilter="${esc(x.mnz)}">${esc(x.mnz)}</button></div>${x.opomba?`<div class="note-line">${esc(x.opomba)}</div>`:""}${renderChanges(x)}<button class="report" data-match="${esc(x.domacin)} – ${esc(x.gost)}" data-date="${esc(x.datumRaw||x.datum)}" data-time="${esc(x.ura)}" data-mnz="${esc(x.mnz)}">✎ Sporoči podatek</button></div>
      ${x.rezultat?`<div class="scorebox"><span class="result">${esc(ri.display)}</span></div>`:""}
      <div class="badges"><span class="badge round">${esc(x.krog)}</span>${x.status && !["","napovedano","napovedana","končano","končana","odigrano","odigrana"].includes(x.status.toLowerCase())?`<span class="badge status-${esc(x.status.toLowerCase())}">${esc(x.status)}</span>`:""}</div>
@@ -475,7 +483,7 @@ function normDate(v){
  v=(v||"").trim(); if(!v)return "";
  let multi=v.match(/^(\d{1,2})\.(\d{1,2})\.\s*\/\s*(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
  if(multi)return `${multi[5]}-${multi[2].padStart(2,"0")}-${multi[1].padStart(2,"0")}`;
- let m=v.match(/^(\d{1,2})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{4})/);
+ let m=v.match(/^(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{4})/);
  if(m)return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
  let d=new Date(v); if(!isNaN(d))return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
  return v;
@@ -510,13 +518,14 @@ async function loadData(){
   if(I.mnz<0||I.datum<0||I.domacin<0||I.gost<0)throw new Error("Manjkajo obvezni stolpci");
   matches=grid.slice(1).map(r=>({
    mnz:(r[I.mnz]||"").trim(), krog:I.krog>=0?(r[I.krog]||"").trim():"",
-   datum:normDate(r[I.datum]), datumRaw:(r[I.datum]||"").trim(), ura:I.ura>=0?normTime(r[I.ura]):"",
+   datum:normDate(r[I.datum]) || (isQuarterRound(r[I.krog]) ? QUARTER_DATE : ""), datumRaw:(r[I.datum]||"").trim(), ura:I.ura>=0?normTime(r[I.ura]):"",
    domacin:(r[I.domacin]||"").trim(), gost:(r[I.gost]||"").trim(),
    rezultat:I.rezultat>=0?(r[I.rezultat]||"").trim():"",
    status:I.status>=0?((r[I.status]||"").trim()||"Napovedano"):"Napovedano",
    opomba:I.opomba>=0?(r[I.opomba]||"").trim():"",
    spremembe:I.spremembe>=0?(r[I.spremembe]||"").trim():""
   })).filter(x=>x.datum&&x.domacin&&x.gost).sort((a,b)=>(a.datum+a.ura).localeCompare(b.datum+b.ura));
+  listDataLoaded=true; addQuarterFixtures();
   refillFilters(); render(); if(tournamentTeams.length) renderTournamentSection(); if(bracketRows.length) renderBrackets();
   document.querySelector("#updated").textContent=`Posodobljeno ${new Date().toLocaleString("sl-SI",{dateStyle:"short",timeStyle:"short"})}`;
  }catch(err){
@@ -550,7 +559,7 @@ function leagueOrder(name){
 }
 function isActiveStatus(s){
  const v=(s||"").trim().toLocaleLowerCase("sl").replace(/\s+/g," ");
- return v==="1/8 finala";
+ return v==="1/4 finala";
 }
 function round32Matches(){
  return matches.filter(x=>isRoundOf32(x.krog));
@@ -563,7 +572,7 @@ function renderTournamentSection(){
  if(total) total.textContent=active.length+" "+klubLabel(active.length);
  if(!active.length){
    box.className="round3-error";
-   box.textContent="Trenutno ni klubov z oznako »1/8 finala« v zavihku Ekipe.";
+   box.textContent="Trenutno ni klubov z oznako »1/4 finala« v zavihku Ekipe.";
    return;
  }
  const groups=new Map();
@@ -652,6 +661,19 @@ function bracketRoundOrder(r){
  if(s.includes("1/2")||s.includes("polfinal")) return 4;
  if(s==="finale"||s==="final") return 5;
  return 99;
+}
+// List1 retains priority. When a known quarter-final pair is absent from List1,
+// use the teams resolved from the bracket, never invent a pairing.
+function addQuarterFixtures(){
+ if(!listDataLoaded || !bracketRows.length) return;
+ for(const row of bracketRows.filter(r=>isQuarterRound(r.round))){
+   const a=resolveBracketSlot(row,1), b=resolveBracketSlot(row,2);
+   if(!a || !b || canonTeam(a)===canonTeam(b)) continue;
+   const clubs=new Set([canonTeam(a),canonTeam(b)]);
+   if(matches.some(x=>isQuarterRound(x.krog) && (clubs.has(canonTeam(x.domacin)) || clubs.has(canonTeam(x.gost))))) continue;
+   matches.push({mnz:"",krog:"1/4 finala",datum:QUARTER_DATE,datumRaw:"",ura:"",domacin:a,gost:b,rezultat:"",status:"Napovedano",opomba:"Par iz turnirske sheme; domačinstvo še ni potrjeno.",spremembe:"",fromBracket:true});
+ }
+ matches.sort((a,b)=>(a.datum+a.ura).localeCompare(b.datum+b.ura));
 }
 function bracketRoundLabel(r){
  const n=bracketRoundOrder(r);
@@ -764,6 +786,7 @@ async function loadBracket(){
      source1:I.source1>=0?(r[I.source1]||"").trim():"", source2:I.source2>=0?(r[I.source2]||"").trim():""
    })).filter(r=>r.id&&r.round);
    bracketById=new Map(bracketRows.map(r=>[r.id,r]));
+   if(listDataLoaded){addQuarterFixtures(); refillFilters(); render();}
    renderBrackets();
  }catch(err){
    console.error(err);
@@ -779,16 +802,17 @@ function openBracketMatch(id){
  document.querySelector("#bracketMatchRound").textContent=bracketRoundLabel(row.round);
  let body="";
  if(m){
-   const hasExact=(m.ura||"").trim() && (m.ura||"").trim().toUpperCase()!=="NEZNANA URA";
+   const hasExact=!isUnknownTime(m.ura);
    body=`<div class="bracket-match-info">
      <div class="fixture">${esc(m.domacin)} – ${esc(m.gost)}${m.rezultat?` &nbsp; <strong>${esc(resultInfo(m.rezultat).display)}</strong>`:""}</div>
-     <div class="when"><strong>${prettyDate(m.datum)}</strong>${hasExact?` · ${esc(m.ura)}`:" · ura še ni določena"}</div>
+     <div class="when"><strong>${esc(displaySourceDate(m.datumRaw)||prettyDate(m.datum))}</strong>${isQuarterApprox(m)?' · okviren datum':""}${hasExact?` · ${esc(m.ura)}`:" · ura še ni določena"}</div>
+     ${m.fromBracket?'<div class="hint">Par iz turnirske sheme; domačinstvo še ni potrjeno.</div>':""}
    </div>`;
  }else if(a&&b){
-   body=`<div class="bracket-match-info"><div class="fixture">${esc(a)} – ${esc(b)}</div><div class="when">Termin še ni vpisan v seznam tekem.</div></div>`;
+   body=`<div class="bracket-match-info"><div class="fixture">${esc(a)} – ${esc(b)}</div><div class="when">${isQuarterRound(row.round)?"3. 3. 2027 · okviren datum · ura še ni določena":"Termin še ni vpisan v seznam tekem."}</div></div>`;
  }else{
    const p1=a||`zmagovalec ${row.source1||"predhodnega para"}`, p2=b||`zmagovalec ${row.source2||"predhodnega para"}`;
-   body=`<div class="bracket-match-info"><div class="fixture">${esc(p1)} – ${esc(p2)}</div><div class="when">Udeleženca oziroma termin še nista določena.</div></div>`;
+   body=`<div class="bracket-match-info"><div class="fixture">${esc(p1)} – ${esc(p2)}</div><div class="when">${isQuarterRound(row.round)?"3. 3. 2027 · okviren datum · ura še ni določena":"Udeleženca oziroma termin še nista določena."}</div></div>`;
  }
  document.querySelector("#bracketMatchBody").innerHTML=body;
  const modal=document.querySelector("#bracketMatchModal");modal.classList.add("open");modal.setAttribute("aria-hidden","false");
